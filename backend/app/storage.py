@@ -8,6 +8,7 @@ from time import time, sleep
 from uuid import uuid4
 from threading import local
 from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError, BotoCoreError
 
 from .auth import hash_token
 from .metrics import Favorite
@@ -16,13 +17,20 @@ from .metrics import Favorite
 INDUSTRY_INDEX = "user-industry-index"
 
 
+def timestamp():
+    return datetime.now(timezone.utc).isoformat()
+
+
 class Favorites:
 
     def __init__(self):
         self.table_name = os.getenv(
             "DYNAMODB_TABLE", "stocklens-favorites"
         ) + "-personal"
+
         self.connection = local()
+
+    # DATABASE CONNECTION
 
     @property
     def table(self):
@@ -37,16 +45,19 @@ class Favorites:
                 aws_access_key_id="local",
                 aws_secret_access_key="local"
             )
+
             self.connection.table = db.Table(self.table_name)
 
         return self.connection.table
+
+    # DATABASE SETUP
 
     def initialize(self):
         for attempt in range(20):
             try:
                 self.create_table()
                 return
-            except Exception:
+            except (ClientError, BotoCoreError):
                 if attempt == 19:
                     raise
                 sleep(1)
@@ -54,18 +65,22 @@ class Favorites:
     def create_table(self):
         try:
             self.table.load()
+
         except self.table.meta.client.exceptions.ResourceNotFoundException:
             self.table.meta.client.create_table(
                 TableName=self.table_name,
                 BillingMode="PAY_PER_REQUEST",
+
                 AttributeDefinitions=[
                     {"AttributeName": key, "AttributeType": "S"}
                     for key in ["pk", "sk", "user_industry", "ticker"]
                 ],
+
                 KeySchema=[
                     {"AttributeName": "pk", "KeyType": "HASH"},
                     {"AttributeName": "sk", "KeyType": "RANGE"}
                 ],
+
                 GlobalSecondaryIndexes=[{
                     "IndexName": INDUSTRY_INDEX,
                     "KeySchema": [
@@ -75,13 +90,21 @@ class Favorites:
                     "Projection": {"ProjectionType": "ALL"}
                 }]
             )
+
             self.table.wait_until_exists()
 
-    def get_item(self, pk, sk):
+    # REUSABLE DATABASE FUNCTIONS
+
+    def get(self, pk, sk):
         return self.table.get_item(
             Key={"pk": pk, "sk": sk},
             ConsistentRead=True
         ).get("Item")
+
+    def delete(self, pk, sk):
+        self.table.delete_item(
+            Key={"pk": pk, "sk": sk}
+        )
 
     def query(self, **options):
         items = []
@@ -95,12 +118,12 @@ class Favorites:
 
             options["ExclusiveStartKey"] = result["LastEvaluatedKey"]
 
-    # Accounts
+    # USER ACCOUNTS
 
     def create_user(self, username, password):
         self.table.put_item(
             Item={
-                "pk": "USER#" + username,
+                "pk": f"USER#{username}",
                 "sk": "PROFILE",
                 "password": password
             },
@@ -108,46 +131,45 @@ class Favorites:
         )
 
     def get_user(self, username):
-        return self.get_item("USER#" + username, "PROFILE")
+        return self.get(f"USER#{username}", "PROFILE")
 
-    # Login sessions
+    # LOGIN SESSIONS
 
     def save_session(self, token, username):
         self.table.put_item(Item={
-            "pk": "SESSION#" + hash_token(token),
+            "pk": f"SESSION#{hash_token(token)}",
             "sk": "LOGIN",
             "username": username,
             "expires": int(time()) + 43200
         })
 
     def get_session(self, token):
-        item = self.get_item(
-            "SESSION#" + hash_token(token), "LOGIN"
+        session = self.get(
+            f"SESSION#{hash_token(token)}", "LOGIN"
         )
 
-        if item and item["expires"] > time():
-            return item["username"]
+        if session and session["expires"] > time():
+            return session["username"]
+
+        return None
 
     def delete_session(self, token):
-        self.table.delete_item(Key={
-            "pk": "SESSION#" + hash_token(token),
-            "sk": "LOGIN"
-        })
+        self.delete(f"SESSION#{hash_token(token)}", "LOGIN")
 
-    # Personal favorites
+    # PERSONAL FAVORITES
 
     def list(self, username, industry=None):
         if industry:
             items = self.query(
                 IndexName=INDUSTRY_INDEX,
                 KeyConditionExpression=Key("user_industry").eq(
-                    username + "#" + industry
+                    f"{username}#{industry}"
                 )
             )
         else:
             items = self.query(
                 KeyConditionExpression=(
-                    Key("pk").eq("USER#" + username)
+                    Key("pk").eq(f"USER#{username}")
                     & Key("sk").begins_with("FAVORITE#")
                 ),
                 ConsistentRead=True
@@ -158,36 +180,38 @@ class Favorites:
     def save(self, username, stock):
         favorite = Favorite(
             **stock.model_dump(),
-            saved_at=datetime.now(timezone.utc).isoformat()
+            saved_at=timestamp()
         )
 
         item = json.loads(
-            favorite.model_dump_json(), parse_float=Decimal
+            favorite.model_dump_json(),
+            parse_float=Decimal
         )
 
         item.update({
-            "pk": "USER#" + username,
-            "sk": "FAVORITE#" + stock.ticker,
-            "user_industry": username + "#" + stock.industry
+            "pk": f"USER#{username}",
+            "sk": f"FAVORITE#{stock.ticker}",
+            "user_industry": f"{username}#{stock.industry}"
         })
 
         self.table.put_item(Item=item)
+
         return favorite
 
     def remove(self, username, ticker):
-        self.table.delete_item(Key={
-            "pk": "USER#" + username,
-            "sk": "FAVORITE#" + ticker
-        })
+        self.delete(
+            f"USER#{username}",
+            f"FAVORITE#{ticker}"
+        )
 
-    # Personal search history
+    # PERSONAL SEARCH HISTORY
 
     def save_search(self, username, ticker):
-        now = datetime.now(timezone.utc).isoformat()
+        now = timestamp()
 
         self.table.put_item(Item={
-            "pk": "USER#" + username,
-            "sk": "SEARCH#" + now + "#" + uuid4().hex,
+            "pk": f"USER#{username}",
+            "sk": f"SEARCH#{now}#{uuid4().hex}",
             "symbol": ticker,
             "searched_at": now
         })
@@ -195,7 +219,7 @@ class Favorites:
     def history(self, username):
         result = self.table.query(
             KeyConditionExpression=(
-                Key("pk").eq("USER#" + username)
+                Key("pk").eq(f"USER#{username}")
                 & Key("sk").begins_with("SEARCH#")
             ),
             ScanIndexForward=False,
@@ -203,7 +227,10 @@ class Favorites:
             Limit=20
         )
 
-        return [{
-            "ticker": item["symbol"],
-            "searched_at": item["searched_at"]
-        } for item in result["Items"]]
+        return [
+            {
+                "ticker": item["symbol"],
+                "searched_at": item["searched_at"]
+            }
+            for item in result["Items"]
+        ]

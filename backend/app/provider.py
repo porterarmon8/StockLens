@@ -10,9 +10,8 @@ logger = logging.getLogger(__name__)
 yf.config.debug.hide_exceptions = False
 
 US_EXCHANGES = {
-    "NMS", "NGM", "NCM", "NYQ", "ASE",
-    "PCX", "BTS", "IEX", "PNK", "OQX",
-    "OQB", "OQZ", "OEM", "YHD"
+    "NMS", "NGM", "NCM", "NYQ", "ASE", "PCX",
+    "BTS", "IEX", "PNK", "OQX", "OQB", "OEM", "OQZ", "YHD"
 }
 
 
@@ -24,13 +23,12 @@ class ProviderUnavailable(Exception):
     pass
 
 
+# Validate ticker symbols
+
 def normalize_ticker(raw):
     ticker = raw.strip().upper().replace(".", "-")
 
-    if not re.fullmatch(
-        r"[A-Z][A-Z0-9]{0,9}(?:-[A-Z0-9]{1,5})?",
-        ticker
-    ):
+    if not re.fullmatch(r"[A-Z][A-Z0-9]{0,9}(?:-[A-Z0-9]{1,5})?", ticker):
         raise InvalidTicker()
 
     return ticker
@@ -38,23 +36,22 @@ def normalize_ticker(raw):
 
 class YahooProvider:
 
+    # Retrieve stock information and handle errors
+
     def lookup(self, ticker):
         try:
             return self.get_stock(ticker)
-
         except InvalidTicker:
             raise
-
         except Exception as error:
             logger.warning("Stock lookup failed: %s", ticker)
             raise ProviderUnavailable() from error
 
-    def get_stock(self, ticker):
-        quote = yf.Ticker(ticker)
+    # Retrieve and validate company information
 
+    def get_info(self, quote, ticker):
         try:
             info = quote.get_info()
-
         except Exception as error:
             status = getattr(
                 getattr(error, "response", None),
@@ -66,8 +63,6 @@ class YahooProvider:
 
             raise
 
-        # Confirm the ticker is a supported US stock
-
         if not info.get("quoteType") or not info.get("exchange"):
             self.check_symbol(ticker)
             raise ProviderUnavailable()
@@ -78,34 +73,43 @@ class YahooProvider:
         ):
             raise InvalidTicker()
 
-        # Latest available regular-session market price
+        return info
 
+    # Retrieve market price and daily change
+
+    def market_data(self, info):
         price = finite_number(info.get("regularMarketPrice"))
-        previous_close = finite_number(
-            info.get("regularMarketPreviousClose")
-        )
-
-        change = None
-        change_percent = None
-
-        if price is not None and previous_close is not None:
-            change = price - previous_close
-
-            if previous_close > 0:
-                change_percent = change / previous_close * 100
-
-        # Actual market quote timestamp
-
-        quote_time = None
+        previous = finite_number(info.get("regularMarketPreviousClose"))
         market_time = finite_number(info.get("regularMarketTime"))
 
-        if market_time is not None and market_time > 0:
-            quote_time = datetime.fromtimestamp(
+        change = None
+        percent = None
+
+        if price is not None and previous is not None:
+            change = price - previous
+
+            if previous > 0:
+                percent = change / previous * 100
+
+        return {
+            "price": price,
+            "change": change,
+            "change_percent": percent,
+            "currency": info.get("currency"),
+            "quote_time": datetime.fromtimestamp(
                 market_time, timezone.utc
-            ).isoformat()
+            ).isoformat() if market_time and market_time > 0 else None,
+            "market_state": info.get("marketState"),
+            "delay_minutes": finite_number(
+                info.get("exchangeDataDelayedBy")
+            )
+        }
 
-        # Retrieve annual net income
+    # Retrieve financial information and calculate metrics
 
+    def get_stock(self, ticker):
+        quote = yf.Ticker(ticker)
+        info = self.get_info(quote, ticker)
         statement = quote.get_income_stmt(freq="yearly")
 
         annual_income = {
@@ -122,40 +126,30 @@ class YahooProvider:
             now.date()
         )
 
-        current_income = (
-            finite_number(annual_income[years[0]])
-            if len(years) >= 1 else None
-        )
-
-        previous_income = (
-            finite_number(annual_income[years[1]])
-            if len(years) >= 2 else None
-        )
-
         return Stock(
             ticker=ticker,
             name=info.get("longName") or info.get("shortName") or ticker,
             industry=info.get("industry") or "Unknown",
 
-            price=price,
-            change=change,
-            change_percent=change_percent,
-            currency=info.get("currency"),
-            quote_time=quote_time,
-            market_state=info.get("marketState"),
-            delay_minutes=finite_number(info.get("exchangeDataDelayedBy")),
+            **self.market_data(info),
 
-            current_income=current_income,
-            previous_income=previous_income,
+            current_income=finite_number(
+                annual_income[years[0]]
+            ) if years else None,
+
+            previous_income=finite_number(
+                annual_income[years[1]]
+            ) if len(years) > 1 else None,
+
             financial_currency=info.get("financialCurrency"),
-
             fiscal_year_ends=years,
             growth=growth,
             trailing_pe=pe,
             peg=peg,
-
             fetched_at=now.isoformat()
         )
+
+    # Confirm whether an unknown ticker exists
 
     @staticmethod
     def check_symbol(ticker):

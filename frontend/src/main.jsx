@@ -3,30 +3,25 @@ import { createRoot } from 'react-dom/client';
 import { request, metricLabel } from './api.js';
 import './style.css';
 
-
-// FORMAT FINANCIAL VALUES
+// Formatting helpers
 
 function money(value, currency = 'USD') {
-  if (value == null) return 'N/A';
-
-  return new Intl.NumberFormat('en-US', {
+  return value == null ? 'N/A' : new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: currency || 'USD'
   }).format(value);
-}
-
-function income(value, currency) {
-  if (value == null) return 'N/A';
-
-  return `${(value / 1e9).toFixed(3)}B ${currency || ''}`;
 }
 
 function dateTime(value) {
   return value ? new Date(value).toLocaleString() : 'Unavailable';
 }
 
+function income(value, currency) {
+  return value == null ? 'N/A' :
+    `${(value / 1e9).toFixed(3)}B ${currency || ''}`;
+}
 
-// LOGIN AND REGISTRATION
+// Login and registration
 
 function Login({ onLogin, onGuest }) {
   const [username, setUsername] = useState('');
@@ -68,29 +63,20 @@ function Login({ onLogin, onGuest }) {
 
         <form onSubmit={submit}>
           <label htmlFor="username">Username</label>
-          <input
-            id="username"
-            value={username}
+          <input id="username" value={username}
             onChange={e => setUsername(e.target.value)}
-            minLength={3}
-            maxLength={32}
-            required
-            style={{ width: '100%', textTransform: 'none' }}
-          />
+            minLength={3} maxLength={32} required
+            autoComplete="username"
+            style={{ width: '100%', textTransform: 'none' }} />
 
           <br /><br />
 
           <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            type="password"
-            value={password}
+          <input id="password" type="password" value={password}
             onChange={e => setPassword(e.target.value)}
-            minLength={8}
-            maxLength={128}
-            required
-            style={{ width: '100%', textTransform: 'none' }}
-          />
+            minLength={8} maxLength={128} required
+            autoComplete={register ? 'new-password' : 'current-password'}
+            style={{ width: '100%', textTransform: 'none' }} />
 
           <br /><br />
 
@@ -100,29 +86,20 @@ function Login({ onLogin, onGuest }) {
         </form>
 
         <p role="status">{message}</p>
-
         <br />
 
-        <button
-          className="secondary"
-          disabled={busy}
-          style={{ width: '100%' }}
+        <button className="secondary" disabled={busy}
           onClick={() => {
             setRegister(!register);
             setMessage('');
-          }}
-        >
+            setPassword('');
+          }}>
           {register ? 'Back to Login' : 'Create Account'}
         </button>
 
         <br /><br />
 
-        <button
-          className="secondary"
-          disabled={busy}
-          style={{ width: '100%' }}
-          onClick={onGuest}
-        >
+        <button className="secondary" disabled={busy} onClick={onGuest}>
           Continue as Guest
         </button>
 
@@ -133,42 +110,40 @@ function Login({ onLogin, onGuest }) {
   );
 }
 
-
-// FINANCIAL METRICS
+// Reusable financial metric
 
 function Metric({ metric, kind }) {
   return (
     <div className="metric">
       <strong>
-        {metric.value == null
-          ? 'N/A'
-          : metric.value.toFixed(2) + (kind === 'growth' ? '%' : '')}
+        {metric.value == null ? 'N/A' :
+          metric.value.toFixed(2) + (kind === 'growth' ? '%' : '')}
       </strong>
-
       <small>{metricLabel(metric, kind)}</small>
     </div>
   );
 }
 
+const metrics = [
+  ['Annual Net Income Growth', 'growth', 'growth'],
+  ['Trailing P/E', 'trailing_pe', 'pe'],
+  ['Historical PEG', 'peg', 'peg']
+];
 
-// STOCK RESULTS
+// Stock search results
 
 function StockResult({ stock, guest, saved, busy, search, save, logout }) {
-  const currency = stock.currency || 'USD';
-
   return (
     <article className="result">
       <h2>{stock.name} ({stock.ticker})</h2>
       <p>{stock.industry}</p>
 
       <br />
-
-      <h1>{money(stock.price, currency)}</h1>
+      <h1>{money(stock.price, stock.currency)}</h1>
 
       <p className={stock.change < 0 ? 'caution' : 'positive'}>
-        {stock.change == null
-          ? 'Daily change unavailable'
-          : money(stock.change, currency)}
+        {stock.change == null ? 'Daily change unavailable' :
+          money(stock.change, stock.currency)}
 
         {stock.change_percent != null &&
           ` (${stock.change_percent.toFixed(2)}%)`}
@@ -177,40 +152,22 @@ function StockResult({ stock, guest, saved, busy, search, save, logout }) {
       <small>Quote time: {dateTime(stock.quote_time)}</small>
 
       <p className="meta">
-        {stock.delay_minutes == null
-          ? 'Quote delay unknown'
-          : `Provider-reported delay: ${stock.delay_minutes} minutes`}
+        {stock.delay_minutes == null ? 'Quote delay unknown' :
+          `Provider-reported delay: ${stock.delay_minutes} minutes`}
       </p>
 
       <div className="metrics">
-        <div>
-          Annual Net Income Growth
-          <Metric metric={stock.growth} kind="growth" />
-        </div>
-
-        <div>
-          Trailing P/E
-          <Metric metric={stock.trailing_pe} kind="pe" />
-        </div>
-
-        <div>
-          Historical PEG
-          <Metric metric={stock.peg} kind="peg" />
-        </div>
+        {metrics.map(([label, key, kind]) => (
+          <div key={key}>
+            {label}
+            <Metric metric={stock[key]} kind={kind} />
+          </div>
+        ))}
       </div>
 
-      <p>
-        Latest annual net income:
-        {' '}{income(stock.current_income, stock.financial_currency)}
-      </p>
-
-      <p>
-        Previous annual net income:
-        {' '}{income(stock.previous_income, stock.financial_currency)}
-      </p>
-
+      <p>Latest income: {income(stock.current_income, stock.financial_currency)}</p>
+      <p>Previous income: {income(stock.previous_income, stock.financial_currency)}</p>
       <p>Fiscal years: {stock.fiscal_year_ends.join(' / ')}</p>
-
       <small>Retrieved: {dateTime(stock.fetched_at)}</small>
 
       <br /><br />
@@ -221,22 +178,93 @@ function StockResult({ stock, guest, saved, busy, search, save, logout }) {
 
       {' '}
 
-      <button
-        className="secondary"
-        disabled={busy || saved}
-        onClick={() => guest ? logout() : save(stock.ticker, 'PUT')}
-      >
+      <button className="secondary" disabled={busy || saved}
+        onClick={() => guest ? logout() : save(stock.ticker, 'PUT')}>
         {guest ? 'Login to Save' : saved ? 'Saved' : '+ Save Stock'}
       </button>
     </article>
   );
 }
 
+// Personal watchlist
 
-// MAIN DASHBOARD
+function Watchlist({ all, favorites, industry, setIndustry, busy, change }) {
+  const industries = [...new Set(all.map(item => item.industry))].sort();
+
+  return (
+    <section className="watchlist">
+      <h2>My Watchlist</h2>
+      <p>Refresh a saved stock to retrieve updated information.</p>
+
+      <label>
+        Filter by Industry
+        <select value={industry} disabled={busy}
+          onChange={e => setIndustry(e.target.value)}>
+          <option value="">All industries</option>
+
+          {industries.map(item => <option key={item}>{item}</option>)}
+
+          {industry && !industries.includes(industry) &&
+            <option>{industry}</option>}
+        </select>
+      </label>
+
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              {['Stock', 'Industry', 'Price', 'Growth', 'P/E', 'PEG', 'Action']
+                .map(label => <th key={label}>{label}</th>)}
+            </tr>
+          </thead>
+
+          <tbody>
+            {favorites.map(item => (
+              <tr key={item.ticker}>
+                <td>{item.ticker}</td>
+                <td>{item.industry}</td>
+                <td>
+                  {money(item.price, item.currency)}
+                  <small style={{ display: 'block' }}>
+                    {dateTime(item.quote_time)}
+                  </small>
+                </td>
+
+                {metrics.map(([, key, kind]) => (
+                  <td key={key}>
+                    <Metric metric={item[key]} kind={kind} />
+                  </td>
+                ))}
+
+                <td>
+                  <button className="secondary" disabled={busy}
+                    onClick={() => change(item.ticker, 'PUT')}>
+                    Refresh
+                  </button>
+
+                  {' '}
+
+                  <button className="secondary" disabled={busy}
+                    onClick={() => change(item.ticker, 'DELETE')}>
+                    Remove
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {!favorites.length && <p>No saved stocks.</p>}
+      </div>
+    </section>
+  );
+}
+
+// Main dashboard
 
 function Dashboard({ username, onLogout }) {
   const guest = !username;
+  const dialog = useRef(null);
 
   const [ticker, setTicker] = useState('');
   const [stock, setStock] = useState(null);
@@ -249,27 +277,25 @@ function Dashboard({ username, onLogout }) {
   const [loading, setLoading] = useState(!guest);
   const [revision, setRevision] = useState(0);
 
-  const dialog = useRef(null);
-
   function handleError(error) {
     if (error.status === 401) onLogout();
     else setError(error.message);
   }
 
-
-  // Load personal favorites and history
+  // Retrieve personal database records
 
   useEffect(() => {
     if (guest) return;
-
     let active = true;
 
     async function load() {
       setLoading(true);
 
       try {
-        const saved = await request('/favorites');
-        const searches = await request('/history');
+        const [saved, searches] = await Promise.all([
+          request('/favorites'),
+          request('/history')
+        ]);
 
         if (!active) return;
 
@@ -290,50 +316,37 @@ function Dashboard({ username, onLogout }) {
     }
 
     load();
-
     return () => { active = false; };
-
   }, [industry, revision, guest]);
 
-
-  // Search or refresh a stock
+  // Search for a stock
 
   async function search(symbol) {
     if (busy) return;
 
     setBusy(true);
     setError('');
+    setStock(null);
 
     const clean = symbol.trim().toUpperCase();
     setTicker(clean);
 
     try {
       if (!/^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,5})?$/.test(clean)) {
-        setStock(null);
         dialog.current.showModal();
         return;
       }
 
-      const result = await request(
-        '/stocks/' + encodeURIComponent(clean)
-      );
-
-      setStock(result);
+      setStock(await request('/stocks/' + encodeURIComponent(clean)));
 
       if (!guest) setRevision(value => value + 1);
-
     } catch (error) {
-      if (error.code === 'invalid_ticker') {
-        setStock(null);
-        dialog.current.showModal();
-      } else {
-        handleError(error);
-      }
+      if (error.code === 'invalid_ticker') dialog.current.showModal();
+      else handleError(error);
     } finally {
       setBusy(false);
     }
   }
-
 
   // Save, refresh or remove a favorite
 
@@ -345,8 +358,7 @@ function Dashboard({ username, onLogout }) {
 
     try {
       const result = await request(
-        '/favorites/' + encodeURIComponent(symbol),
-        method
+        '/favorites/' + encodeURIComponent(symbol), method
       );
 
       if (method === 'PUT' && stock?.ticker === symbol) {
@@ -354,16 +366,12 @@ function Dashboard({ username, onLogout }) {
       }
 
       setRevision(value => value + 1);
-
     } catch (error) {
       handleError(error);
     } finally {
       setBusy(false);
     }
   }
-
-
-  // Logout
 
   async function logout() {
     setBusy(true);
@@ -378,20 +386,17 @@ function Dashboard({ username, onLogout }) {
     }
   }
 
-
-  const industries = [...new Set(all.map(item => item.industry))].sort();
   const saved = stock && all.some(item => item.ticker === stock.ticker);
-
+  const disabled = busy || loading;
 
   return (
     <>
       <header className="top">
         <div>
           <span className="brand">StockLens.</span>
-
           <div>
-            Welcome, {guest ? 'Guest' : username}{' '}
-            <button disabled={busy || loading} onClick={logout}>
+            Welcome, {username || 'Guest'}{' '}
+            <button disabled={disabled} onClick={logout}>
               {guest ? 'Login / Register' : 'Logout'}
             </button>
           </div>
@@ -399,12 +404,8 @@ function Dashboard({ username, onLogout }) {
       </header>
 
       <main>
-
-        {/* STOCK LOOKUP */}
-
         <section className="lookup">
           <h1>Stock Lookup</h1>
-
           {guest && <p>Log in to save stocks and search history.</p>}
 
           <form onSubmit={e => {
@@ -412,18 +413,12 @@ function Dashboard({ username, onLogout }) {
             search(ticker);
           }}>
             <label htmlFor="ticker">Ticker symbol</label>
-
             <div className="search">
-              <input
-                id="ticker"
-                value={ticker}
+              <input id="ticker" value={ticker} placeholder="AAPL"
                 onChange={e => setTicker(e.target.value)}
-                placeholder="AAPL"
-                maxLength={24}
-                required
-              />
+                required maxLength={24} />
 
-              <button disabled={busy || loading}>
+              <button disabled={disabled}>
                 {busy ? 'Please wait...' : 'Look up'}
               </button>
             </div>
@@ -432,174 +427,58 @@ function Dashboard({ username, onLogout }) {
           {error && <p className="error" role="alert">{error}</p>}
 
           {stock && (
-            <StockResult
-              stock={stock}
-              guest={guest}
-              saved={saved}
-              busy={busy || loading}
-              search={search}
-              save={changeFavorite}
-              logout={logout}
-            />
+            <StockResult stock={stock} guest={guest} saved={saved}
+              busy={disabled} search={search}
+              save={changeFavorite} logout={logout} />
           )}
         </section>
 
-
-        {/* PERSONAL WATCHLIST */}
-
         {!guest && (
-          <section className="watchlist">
-            <h2>My Watchlist</h2>
-            <p>Refresh a saved stock to retrieve updated information.</p>
+          <>
+            <Watchlist all={all} favorites={favorites}
+              industry={industry} setIndustry={setIndustry}
+              busy={disabled} change={changeFavorite} />
 
-            <label>
-              Filter by Industry
+            {loading && <p role="status">Loading personal data...</p>}
 
-              <select
-                value={industry}
-                disabled={busy || loading}
-                onChange={e => setIndustry(e.target.value)}
-              >
-                <option value="">All industries</option>
+            <section className="watchlist">
+              <h2>My Search History</h2>
 
-                {industries.map(item => (
-                  <option key={item}>{item}</option>
-                ))}
+              {!history.length && <p>No searches yet.</p>}
 
-                {industry && !industries.includes(industry) && (
-                  <option>{industry}</option>
-                )}
-              </select>
-            </label>
-
-            {loading ? <p>Loading...</p> : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Stock</th>
-                      <th>Industry</th>
-                      <th>Price</th>
-                      <th>Growth</th>
-                      <th>P/E</th>
-                      <th>PEG</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {favorites.map(item => (
-                      <tr key={item.ticker}>
-                        <td>{item.ticker}</td>
-                        <td>{item.industry}</td>
-
-                        <td>
-                          {money(item.price, item.currency)}
-                          <small style={{ display: 'block' }}>
-                            {dateTime(item.quote_time)}
-                          </small>
-                        </td>
-
-                        <td>
-                          <Metric metric={item.growth} kind="growth" />
-                        </td>
-
-                        <td>
-                          <Metric metric={item.trailing_pe} kind="pe" />
-                        </td>
-
-                        <td>
-                          <Metric metric={item.peg} kind="peg" />
-                        </td>
-
-                        <td>
-                          <button
-                            className="secondary"
-                            disabled={busy}
-                            onClick={() =>
-                              changeFavorite(item.ticker, 'PUT')
-                            }
-                          >
-                            Refresh
-                          </button>
-
-                          {' '}
-
-                          <button
-                            className="secondary"
-                            disabled={busy}
-                            onClick={() =>
-                              changeFavorite(item.ticker, 'DELETE')
-                            }
-                          >
-                            Remove
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-
-                {!favorites.length && <p>No saved stocks.</p>}
-              </div>
-            )}
-          </section>
-        )}
-
-
-        {/* SEARCH HISTORY */}
-
-        {!guest && (
-          <section className="watchlist">
-            <h2>My Search History</h2>
-
-            {!history.length && <p>No searches yet.</p>}
-
-            {history.map((item, index) => (
-              <p key={index} style={{ marginTop: 12 }}>
-                <button
-                  className="secondary"
-                  disabled={busy || loading}
-                  onClick={() => search(item.ticker)}
-                >
-                  {item.ticker}
-                </button>
-
-                {' — '}
-
-                {dateTime(item.searched_at)}
-              </p>
-            ))}
-          </section>
+              {history.map((item, index) => (
+                <p key={index} style={{ marginTop: 12 }}>
+                  <button className="secondary" disabled={disabled}
+                    onClick={() => search(item.ticker)}>
+                    {item.ticker}
+                  </button>
+                  {' — '}{dateTime(item.searched_at)}
+                </p>
+              ))}
+            </section>
+          </>
         )}
 
         <footer>
           Market data: Yahoo Finance via yfinance.
           Quotes may be delayed. Historical PEG uses annual net income growth.
         </footer>
-
       </main>
 
       <dialog ref={dialog}>
         <h2>Ticker not found</h2>
         <p>Please enter a valid US stock symbol.</p>
-
-        <form method="dialog">
-          <button>Try again</button>
-        </form>
+        <form method="dialog"><button>Try again</button></form>
       </dialog>
     </>
   );
 }
 
-
-// APPLICATION ENTRY POINT
+// Application entry point
 
 function App() {
   const [username, setUsername] = useState('');
-  const [guest, setGuest] = useState(
-    sessionStorage.getItem('guest') === 'true'
-  );
+  const [guest, setGuest] = useState(sessionStorage.getItem('guest') === 'true');
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState('');
 
@@ -651,19 +530,8 @@ function App() {
   );
 
   return username || guest
-    ? (
-      <Dashboard
-        key={username || 'guest'}
-        username={username}
-        onLogout={logout}
-      />
-    )
-    : (
-      <Login
-        onLogin={login}
-        onGuest={continueAsGuest}
-      />
-    );
+    ? <Dashboard key={username || 'guest'} username={username} onLogout={logout} />
+    : <Login onLogin={login} onGuest={continueAsGuest} />;
 }
 
 createRoot(document.getElementById('root')).render(<App />);

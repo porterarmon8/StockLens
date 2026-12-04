@@ -33,7 +33,7 @@ def create_app(provider=None, favorites=None):
 
     app = FastAPI(title="StockLens", lifespan=lifespan)
 
-    # Optional authentication for stock searches
+    # AUTHENTICATION
 
     def optional_user(auth=Depends(security)):
         if not auth:
@@ -42,11 +42,9 @@ def create_app(provider=None, favorites=None):
         username = database.get_session(auth.credentials)
 
         if not username:
-            raise HTTPException(401, "Session expired. Please log in.")
+            raise HTTPException(401, "Session expired.")
 
         return username
-
-    # Required authentication for personal data
 
     def current_user(username=Depends(optional_user)):
         if not username:
@@ -54,39 +52,36 @@ def create_app(provider=None, favorites=None):
 
         return username
 
-    # Error handling
+    # ERROR HANDLING
 
     @app.exception_handler(InvalidTicker)
     async def invalid(request, error):
-        return JSONResponse(
-            status_code=404,
-            content={
-                "code": "invalid_ticker",
-                "message": "Invalid stock ticker."
-            }
-        )
+        return JSONResponse(status_code=404, content={
+            "code": "invalid_ticker",
+            "message": "Invalid stock ticker."
+        })
 
     @app.exception_handler(ProviderUnavailable)
     async def unavailable(request, error):
-        return JSONResponse(
-            status_code=502,
-            content={"message": "Market data temporarily unavailable."}
-        )
+        return JSONResponse(status_code=502, content={
+            "message": "Market data temporarily unavailable."
+        })
 
     @app.exception_handler(ClientError)
     @app.exception_handler(BotoCoreError)
     async def database_error(request, error):
-        return JSONResponse(
-            status_code=503,
-            content={"message": "Database temporarily unavailable."}
-        )
+        return JSONResponse(status_code=503, content={
+            "message": "Database temporarily unavailable."
+        })
+
+    # HEALTH CHECK
 
     @app.get("/api/health")
     def health():
         database.table.load()
         return {"status": "ok"}
 
-    # Registration
+    # ACCOUNT ENDPOINTS
 
     @app.post("/api/register")
     def register(data: Credentials):
@@ -104,24 +99,18 @@ def create_app(provider=None, favorites=None):
 
         return {"message": "Account created."}
 
-    # Login
-
     @app.post("/api/login")
     def login(data: Credentials):
         username = data.username.strip().lower()
         user = database.get_user(username)
 
-        if not user or not verify_password(
-            data.password, user["password"]
-        ):
+        if not user or not verify_password(data.password, user["password"]):
             raise HTTPException(401, "Incorrect username or password.")
 
         token = create_token()
         database.save_session(token, username)
 
         return {"username": username, "token": token}
-
-    # Logout
 
     @app.post("/api/logout")
     def logout(auth=Depends(security)):
@@ -134,7 +123,7 @@ def create_app(provider=None, favorites=None):
     def me(username=Depends(current_user)):
         return {"username": username}
 
-    # Stock lookup: available to everyone
+    # STOCK LOOKUP
 
     @app.get("/api/stocks/{ticker}")
     def stock(ticker: str, username=Depends(optional_user)):
@@ -145,13 +134,10 @@ def create_app(provider=None, favorites=None):
 
         return result
 
-    # Personal favorites
+    # WATCHLIST ENDPOINTS
 
     @app.get("/api/favorites")
-    def favorites(
-        industry: str = None,
-        username=Depends(current_user)
-    ):
+    def list_favorites(industry: str = None, username=Depends(current_user)):
         return database.list(username, industry)
 
     @app.put("/api/favorites/{ticker}")
@@ -164,7 +150,7 @@ def create_app(provider=None, favorites=None):
         database.remove(username, normalize_ticker(ticker))
         return Response(status_code=204)
 
-    # Personal search history
+    # SEARCH HISTORY
 
     @app.get("/api/history")
     def history(username=Depends(current_user)):
