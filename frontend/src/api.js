@@ -13,6 +13,7 @@ export async function request(path, method = 'GET') {
 export function metricLabel(metric, kind) {
   if (metric.value === null) {
     return {
+      nonannual_gap: 'Annual statements are not consecutive',
       nonpositive_base: 'Prior net income ≤ 0',
       nonpositive_input: 'Requires positive P/E and growth',
     }[metric.status] || 'Data unavailable';

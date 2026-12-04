@@ -18,18 +18,27 @@ def finite_number(value):
     return number if isfinite(number) else None
 
 
+def annual_growth(years, annual_income):
+    if len(years) < 2:
+        return Metric(status="missing")
+    # Allow 52/53-week fiscal years and month-end normalization by the provider.
+    if not 330 <= (years[0] - years[1]).days <= 400:
+        return Metric(status="nonannual_gap")
+
+    current, prior = (finite_number(annual_income[day]) for day in years)
+    if current is None or prior is None:
+        return Metric(status="missing")
+    if prior <= 0:
+        return Metric(status="nonpositive_base")
+    value = finite_number((current - prior) / prior * 100)
+    if value is None:
+        return Metric(status="missing")
+    return Metric(value=value, status="ok" if value > 0 else "nonpositive")
+
+
 def calculate_metrics(annual_income, trailing_pe, today):
     years = sorted((day for day in annual_income if day < today), reverse=True)[:2]
-    growth = Metric(status="missing")
-    if len(years) == 2:
-        current, prior = (finite_number(annual_income[day]) for day in years)
-        if current is not None and prior is not None:
-            if prior <= 0:
-                growth = Metric(status="nonpositive_base")
-            else:
-                value = finite_number((current - prior) / prior * 100)
-                if value is not None:
-                    growth = Metric(value=value, status="ok" if value > 0 else "nonpositive")
+    growth = annual_growth(years, annual_income)
 
     pe_value = finite_number(trailing_pe)
     pe = Metric(status="missing") if pe_value is None else Metric(
@@ -40,6 +49,8 @@ def calculate_metrics(annual_income, trailing_pe, today):
         value = finite_number(pe.value / growth.value)
         if value is not None:
             peg = Metric(value=value, status="ok")
+    elif growth.status == "nonannual_gap":
+        peg = Metric(status="nonannual_gap")
     elif any(metric.status.startswith("nonpositive") for metric in (pe, growth)):
         peg = Metric(status="nonpositive_input")
 

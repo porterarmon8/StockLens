@@ -43,3 +43,11 @@ def test_missing_recent_value_does_not_substitute_an_older_year():
     years, growth, _, _ = calculate_metrics({OLD: 50, PRIOR: 100, RECENT: None}, 20, TODAY)
     assert years == [RECENT, PRIOR]
     assert growth.value is None
+
+
+def test_skipped_annual_period_cannot_be_reported_as_one_year_growth():
+    years, growth, pe, peg = calculate_metrics({OLD: 50, RECENT: 125}, 20, TODAY)
+    assert years == [RECENT, OLD]
+    assert growth.value is None and growth.status == "nonannual_gap"
+    assert peg.value is None and peg.status == "nonannual_gap"
+    assert pe.value == 20

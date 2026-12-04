@@ -27,8 +27,8 @@ For development outside Compose, the backend accepts `DYNAMODB_ENDPOINT_URL` (de
 
 ## How the metrics work
 
-- **Annual growth** is `(latest net income − prior net income) / prior net income × 100`. The API ranks completed fiscal-year dates in Yahoo's annual income statement and uses the newest two. A missing value in either period makes growth unavailable. A zero or negative prior value makes the percentage unsuitable for this comparison. With a positive base, flat or declining growth is displayed with its numerical value.
-- **Trailing P/E** is Yahoo's `trailingPE` field. The UI identifies absent and nonpositive values.
+- **Annual growth** is `(latest net income − prior net income) / prior net income × 100`. The API ranks completed fiscal-year dates in Yahoo's annual income statement and uses the newest two. A gap outside 330–400 days makes one-year growth and historical PEG unavailable. Yahoo sometimes labels fiscal periods with a normalized month-end date. A missing value in either period makes growth unavailable. A zero or negative prior value makes the percentage unsuitable for this comparison. With a positive base, flat or declining growth is displayed with its numerical value.
+- **Trailing P/E** is Yahoo's `trailingPE` field. That value changes with the market and is supplied by the provider. The UI identifies absent and nonpositive values.
 - **Historical PEG** is trailing P/E divided by growth in percentage points. P/E of 20 and growth of 25% give PEG of 0.80. Growth exceeds P/E when valid PEG is below 1.00, correcting the inequality in the original assignment note. PEG is unavailable unless both inputs are positive. The dashboard uses green for a favorable comparison, amber for PEG above 1, and gray for parity or unavailable values. Text labels carry the same information.
 - **Freshness** is shown as lookup time. Saved stocks retain their metrics, industry, fiscal dates, and UTC save time. Look up the ticker again for current provider data. To replace a saved snapshot, remove the old favorite and save it again.
 
@@ -80,7 +80,8 @@ Vite prints the browser address. Backend unit tests cover the calculations and t
 | `backend/app/provider.py` | Ticker normalization and Yahoo data adapter |
 | `backend/app/storage.py` | Table creation, snapshot persistence, and industry queries |
 | `backend/app/main.py` | FastAPI routes and error responses |
-| `frontend/src/main.jsx` | Lookup, error dialog, and watchlist UI |
+| `frontend/src/main.jsx` | Lookup and watchlist UI |
+| `frontend/src/StockDisplay.jsx` | Metric display and invalid-ticker dialog |
 | `frontend/src/api.js` | API requests and metric labels |
 
 ## Troubleshooting
@@ -91,4 +92,10 @@ Vite prints the browser address. Backend unit tests cover the calculations and t
 - **Yahoo is unavailable**. Try again after a short pause. Existing saves can still load and be removed while Yahoo is unavailable.
 - **A previous table is missing its industry index**. Set `DYNAMODB_TABLE` to a new name to initialize a separate empty table. The old table remains in the volume.
 
-See [project tickets](docs/PROJECT_OUTLINE.md), the [printable prototype](docs/StockLens-Paper-Prototype.pdf), [demo instructions](docs/DEMO.md), and [AI contributions](AI_CONTRIBUTIONS.md).
+## Project materials
+
+- [Project outline and ticket assignments](docs/project_outline.md)
+- Paper prototype, [page 1](docs/stocklens_prototype/paper_prototype_1.jpeg) and [page 2](docs/stocklens_prototype/paper_prototype_2.jpeg)
+- [Team project brief](docs/brief_template.md)
+- [Verification results](docs/verification.md)
+- [AI contributions](AI_CONTRIBUTIONS.md)

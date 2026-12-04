@@ -1,33 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { metricLabel, request } from './api.js';
+import { request } from './api.js';
+import { InvalidDialog, Metric } from './StockDisplay.jsx';
 import './style.css';
-
-const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-
-function Metric({ metric, kind }) {
-  const tone = metric.status !== 'ok' ? 'muted' :
-    kind === 'peg' && metric.value > 1 ? 'caution' :
-    kind === 'peg' && metric.value === 1 ? 'muted' : 'positive';
-  const suffix = kind === 'growth' ? '%' : kind === 'pe' ? '×' : '';
-  return <div className="metric">
-    <strong className={tone}>{metric.value === null ? '—' : number.format(metric.value) + suffix}</strong>
-    <small>{metricLabel(metric, kind)}</small>
-  </div>;
-}
-
-function InvalidDialog({ message, close }) {
-  const dialog = useRef(null);
-  useEffect(() => {
-    if (message) dialog.current.showModal();
-  }, [message]);
-
-  return <dialog ref={dialog} onClose={close} aria-labelledby="invalid-title">
-    <h2 id="invalid-title">Ticker not found</h2>
-    <p>{message}</p>
-    <form method="dialog"><button autoFocus>Try again</button></form>
-  </dialog>;
-}
 
 function App() {
   const [ticker, setTicker] = useState('');
@@ -43,6 +18,7 @@ function App() {
   const [mutating, setMutating] = useState(false);
   const [revision, setRevision] = useState(0);
   const searchInput = useRef(null);
+  const stockIsSaved = stock && all.some(item => item.ticker === stock.ticker);
 
   useEffect(() => {
     let active = true;
@@ -124,9 +100,9 @@ function App() {
         {stock && <article className="result">
           <div className="result-head">
             <div><span className="symbol">{stock.ticker}</span><h2>{stock.name}</h2><p>{stock.industry}</p></div>
-            <button className="secondary" disabled={loading || mutating || all.some(item => item.ticker === stock.ticker)}
+            <button className="secondary" disabled={loading || mutating || stockIsSaved}
               onClick={() => changeFavorite(stock.ticker, 'PUT')}>
-              {all.some(item => item.ticker === stock.ticker) ? 'Saved to watchlist' : '+ Save stock'}
+              {stockIsSaved ? 'Saved to watchlist' : '+ Save stock'}
             </button>
           </div>
           <dl className="metrics">
@@ -134,7 +110,7 @@ function App() {
             <div><dt>Trailing P/E</dt><dd><Metric metric={stock.trailing_pe} kind="pe" /></dd></div>
             <div><dt>Historical PEG</dt><dd><Metric metric={stock.peg} kind="peg" /></dd></div>
           </dl>
-          <p className="meta">Fiscal year ends {stock.fiscal_year_ends.join(' / ') || 'unavailable'} · Looked up {new Date(stock.fetched_at).toLocaleString()}</p>
+          <p className="meta">Yahoo annual statement dates {stock.fiscal_year_ends.join(' / ') || 'unavailable'} · Looked up {new Date(stock.fetched_at).toLocaleString()}</p>
         </article>}
       </section>
       <section id="watchlist" className="watchlist" aria-labelledby="watchlist-title">
