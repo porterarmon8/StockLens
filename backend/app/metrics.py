@@ -61,10 +61,25 @@ class Stock(BaseModel):
     ticker: str
     name: str
     industry: str
+
+    price: float | None = None
+    change: float | None = None
+    change_percent: float | None = None
+    currency: str | None = None
+    quote_time: str | None = None
+    market_state: str | None = None
+    delay_minutes: float | None = None
+
+    current_income: float | None = None
+    previous_income: float | None = None
+    financial_currency: str | None = None
+
     fiscal_year_ends: list[date]
+
     growth: Metric
     trailing_pe: Metric
     peg: Metric
+
     fetched_at: str
 
 

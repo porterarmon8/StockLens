@@ -1,74 +1,162 @@
-from contextlib import asynccontextmanager
-import logging
-from typing import Optional
+import re
 
-from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import FastAPI, Query, Response
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Depends, HTTPException, Response
+from fastapi.security import HTTPBearer
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from botocore.exceptions import ClientError, BotoCoreError
 from starlette.concurrency import run_in_threadpool
 
-from .metrics import Favorite, Stock
-from .provider import InvalidTicker, ProviderUnavailable, YahooProvider, normalize_ticker
+from .auth import hash_password, verify_password, create_token
+from .provider import (
+    YahooProvider, normalize_ticker,
+    InvalidTicker, ProviderUnavailable
+)
 from .storage import Favorites
 
-logger = logging.getLogger(__name__)
+
+class Credentials(BaseModel):
+    username: str = Field(min_length=3, max_length=32)
+    password: str = Field(min_length=8, max_length=128)
 
 
 def create_app(provider=None, favorites=None):
-    provider = provider if provider is not None else YahooProvider()
+    database = favorites or Favorites()
+    provider = provider or YahooProvider()
+    security = HTTPBearer(auto_error=False)
 
     @asynccontextmanager
     async def lifespan(app):
-        app.state.favorites = favorites if favorites is not None else Favorites()
-        await run_in_threadpool(app.state.favorites.initialize)
+        await run_in_threadpool(database.initialize)
         yield
 
-    api = FastAPI(title="StockLens", lifespan=lifespan)
+    app = FastAPI(title="StockLens", lifespan=lifespan)
 
-    @api.exception_handler(InvalidTicker)
-    async def invalid_ticker(request, error):
+    # AUTHENTICATION
+
+    def optional_user(auth=Depends(security)):
+        if not auth:
+            return None
+
+        username = database.get_session(auth.credentials)
+
+        if not username:
+            raise HTTPException(401, "Session expired.")
+
+        return username
+
+    def current_user(username=Depends(optional_user)):
+        if not username:
+            raise HTTPException(401, "Please log in.")
+
+        return username
+
+    # ERROR HANDLING
+
+    @app.exception_handler(InvalidTicker)
+    async def invalid(request, error):
         return JSONResponse(status_code=404, content={
-            "code": "invalid_ticker", "message": "Enter a listed US stock symbol such as AAPL or BRK-B."
+            "code": "invalid_ticker",
+            "message": "Invalid stock ticker."
         })
 
-    @api.exception_handler(ProviderUnavailable)
-    async def provider_error(request, error):
+    @app.exception_handler(ProviderUnavailable)
+    async def unavailable(request, error):
         return JSONResponse(status_code=502, content={
-            "code": "upstream_unavailable", "message": "Market data is temporarily unavailable. Try again shortly."
+            "message": "Market data temporarily unavailable."
         })
 
-    @api.exception_handler(BotoCoreError)
-    @api.exception_handler(ClientError)
-    async def storage_error(request, error):
-        logger.warning("DynamoDB request failed (%s)", type(error).__name__)
+    @app.exception_handler(ClientError)
+    @app.exception_handler(BotoCoreError)
+    async def database_error(request, error):
         return JSONResponse(status_code=503, content={
-            "code": "storage_unavailable", "message": "The watchlist is temporarily unavailable."
+            "message": "Database temporarily unavailable."
         })
 
-    @api.get("/api/health")
+    # HEALTH CHECK
+
+    @app.get("/api/health")
     def health():
-        api.state.favorites.table.load()
+        database.table.load()
         return {"status": "ok"}
 
-    @api.get("/api/stocks/{ticker}", response_model=Stock)
-    def stock(ticker: str):
-        return provider.lookup(normalize_ticker(ticker))
+    # ACCOUNT ENDPOINTS
 
-    @api.get("/api/favorites", response_model=list[Favorite])
-    def list_favorites(industry: Optional[str] = Query(None, min_length=1, max_length=200)):
-        return api.state.favorites.list(industry)
+    @app.post("/api/register")
+    def register(data: Credentials):
+        username = data.username.strip().lower()
 
-    @api.put("/api/favorites/{ticker}", response_model=Favorite)
-    def save_favorite(ticker: str):
-        ticker = normalize_ticker(ticker)
-        return api.state.favorites.get(ticker) or api.state.favorites.save(provider.lookup(ticker))
+        if not re.fullmatch(r"[a-z0-9_]{3,32}", username):
+            raise HTTPException(400, "Invalid username.")
 
-    @api.delete("/api/favorites/{ticker}", status_code=204)
-    def remove_favorite(ticker: str):
-        api.state.favorites.remove(normalize_ticker(ticker))
+        try:
+            database.create_user(
+                username, hash_password(data.password)
+            )
+        except database.table.meta.client.exceptions.ConditionalCheckFailedException:
+            raise HTTPException(409, "Username already exists.")
+
+        return {"message": "Account created."}
+
+    @app.post("/api/login")
+    def login(data: Credentials):
+        username = data.username.strip().lower()
+        user = database.get_user(username)
+
+        if not user or not verify_password(data.password, user["password"]):
+            raise HTTPException(401, "Incorrect username or password.")
+
+        token = create_token()
+        database.save_session(token, username)
+
+        return {"username": username, "token": token}
+
+    @app.post("/api/logout")
+    def logout(auth=Depends(security)):
+        if auth:
+            database.delete_session(auth.credentials)
+
         return Response(status_code=204)
 
-    return api
+    @app.get("/api/me")
+    def me(username=Depends(current_user)):
+        return {"username": username}
+
+    # STOCK LOOKUP
+
+    @app.get("/api/stocks/{ticker}")
+    def stock(ticker: str, username=Depends(optional_user)):
+        result = provider.lookup(normalize_ticker(ticker))
+
+        if username:
+            database.save_search(username, result.ticker)
+
+        return result
+
+    # WATCHLIST ENDPOINTS
+
+    @app.get("/api/favorites")
+    def list_favorites(industry: str = None, username=Depends(current_user)):
+        return database.list(username, industry)
+
+    @app.put("/api/favorites/{ticker}")
+    def save(ticker: str, username=Depends(current_user)):
+        stock = provider.lookup(normalize_ticker(ticker))
+        return database.save(username, stock)
+
+    @app.delete("/api/favorites/{ticker}")
+    def remove(ticker: str, username=Depends(current_user)):
+        database.remove(username, normalize_ticker(ticker))
+        return Response(status_code=204)
+
+    # SEARCH HISTORY
+
+    @app.get("/api/history")
+    def history(username=Depends(current_user)):
+        return database.history(username)
+
+    return app
 
 
 app = create_app()

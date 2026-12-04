@@ -119,12 +119,6 @@ git clone https://github.com/porterarmon8/StockLens.git
 cd StockLens
 ```
 
-To use the personal-accounts branch:
-
-```bash
-git checkout personal-accounts
-```
-
 ### Start the Application
 
 ```bash
@@ -379,3 +373,12 @@ Frontend tests cover API communication, authentication requests, and financial d
 StockLens demonstrates how a full-stack application can combine financial data retrieval, financial calculations, user authentication, and persistent database storage into a single stock analysis platform.
 
 The application provides both guest access and personalized accounts while maintaining a simple and accessible user interface.
+
+
+## Project materials
+
+- [Project outline and ticket assignments](docs/project_outline.md)
+- Paper prototype, [page 1](docs/stocklens_prototype/paper_prototype_1.jpeg) and [page 2](docs/stocklens_prototype/paper_prototype_2.jpeg)
+- [Team project brief](docs/brief_template.md)
+- [Verification results](docs/verification.md)
+- [AI contributions](AI_CONTRIBUTIONS.md)
