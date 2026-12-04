@@ -208,7 +208,7 @@ function Watchlist({ all, favorites, industry, setIndustry, busy, change }) {
           <tbody>
             {favorites.map(item => (
               <tr key={item.ticker}>
-                <td>{item.ticker}</td>
+              <td>{item.name} ({item.ticker})</td>
                 <td>{item.industry}</td>
                 <td>
                   {money(item.price, item.currency)}
