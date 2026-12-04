@@ -1,101 +1,381 @@
 # StockLens
 
-StockLens is a single-dashboard stock lookup and watchlist for US-listed equities. It uses React and Vite, FastAPI, Yahoo Finance through yfinance, and DynamoDB Local. The dashboard shows trailing P/E, one-year net income growth, and historical PEG.
+## Project Overview
 
-## Run the app
+StockLens is a full-stack stock analysis application that allows users to search U.S. stocks, view financial information, and manage personal watchlists.
 
-1. Install Docker with Compose v2 and start Docker Desktop or your Docker Engine.
-2. Extract the ZIP and open a terminal in the `StockLens` folder.
-3. Run `docker compose up --build`.
-4. Open [StockLens](http://localhost:8080). The [API documentation](http://localhost:8000/docs) and [database health check](http://localhost:8000/api/health) are also available.
+The application retrieves financial information from Yahoo Finance and calculates annual net income growth and historical PEG ratios. Users can continue as guests or create an account to save stocks and maintain personal search history.
 
-The first startup downloads images and dependencies. The backend creates the favorites table and its index. Use `docker compose down` to stop while preserving saved stocks. Use `docker compose down -v` only when you want to erase the local database.
+## Features
 
-### Environment
+- Search U.S. stocks by ticker symbol.
+- View the latest available market price.
+- View daily price changes and quote timestamps.
+- View annual net income growth.
+- View trailing P/E and historical PEG ratios.
+- Register, log in, and log out.
+- Continue as a guest without creating an account.
+- Save, refresh, and remove favorite stocks.
+- Filter personal favorites by industry.
+- View the 20 most recent personal searches.
+- Maintain separate data for each user.
+- Display error messages for invalid ticker symbols.
 
-Compose works with the defaults below. To change a host port or table name, copy `.env.example` to `.env` and edit it before running Compose.
+## Technologies Used
 
-| Setting | Default | Used for |
-| --- | --- | --- |
-| `WEB_PORT` | `8080` | Dashboard on the host |
-| `API_PORT` | `8000` | API on the host |
-| `DYNAMODB_PORT` | `8001` | DynamoDB Local on the host |
-| `DYNAMODB_TABLE` | `stocklens-favorites` | Table created on startup |
-| `AWS_DEFAULT_REGION` | `us-east-1` | DynamoDB signing region |
+| Technology | Purpose |
+|---|---|
+| React | Frontend user interface |
+| JavaScript | Frontend functionality |
+| CSS | Website styling |
+| Python | Backend programming |
+| FastAPI | REST API |
+| yfinance | Financial data retrieval |
+| DynamoDB Local | Database |
+| Boto3 | Python database communication |
+| Docker Compose | Application deployment |
+| Nginx | Frontend web server |
+| Pytest | Backend testing |
+| Vite | Frontend development and build |
 
-For development outside Compose, the backend accepts `DYNAMODB_ENDPOINT_URL` (default `http://localhost:8001`) and `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` (both default to the dummy value `local`). Vite accepts `API_PROXY_TARGET` (default `http://localhost:8000`). Compose uses internal service addresses and dummy credentials. No market-data key or AWS account is required. Services are bound to loopback on the host. The watchlist is shared among visitors to this instance.
+## Project Structure
 
-## How the metrics work
-
-- **Annual growth** is `(latest net income − prior net income) / prior net income × 100`. The API ranks completed fiscal-year dates in Yahoo's annual income statement and uses the newest two. A gap outside 330–400 days makes one-year growth and historical PEG unavailable. Yahoo sometimes labels fiscal periods with a normalized month-end date. A missing value in either period makes growth unavailable. A zero or negative prior value makes the percentage unsuitable for this comparison. With a positive base, flat or declining growth is displayed with its numerical value.
-- **Trailing P/E** is Yahoo's `trailingPE` field. That value changes with the market and is supplied by the provider. The UI identifies absent and nonpositive values.
-- **Historical PEG** is trailing P/E divided by growth in percentage points. P/E of 20 and growth of 25% give PEG of 0.80. Growth exceeds P/E when valid PEG is below 1.00, correcting the inequality in the original assignment note. PEG is unavailable unless both inputs are positive. The dashboard uses green for a favorable comparison, amber for PEG above 1, and gray for parity or unavailable values. Text labels carry the same information.
-- **Freshness** is shown as lookup time. Saved stocks retain their metrics, industry, fiscal dates, and UTC save time. Look up the ticker again for current provider data. To replace a saved snapshot, remove the old favorite and save it again.
-
-Yahoo Finance controls its data availability and update timing. Live calls can be throttled or fail. The API uses annual income data per [yfinance's income statement interface](https://ranaroussi.github.io/yfinance/reference/api/yfinance.Ticker.get_income_stmt.html). The lookup distinguishes an unsupported or unknown ticker (404) from provider trouble (502). StockLens is designed for local educational use.
-
-## API and storage
-
-| Method | Path | Result |
-| --- | --- | --- |
-| GET | `/api/health` | Checks database connectivity |
-| GET | `/api/stocks/{ticker}` | Current metrics and lookup timestamp |
-| GET | `/api/favorites` | Saved snapshots, sorted by ticker |
-| GET | `/api/favorites?industry=Software` | Snapshots queried through the industry GSI |
-| PUT | `/api/favorites/{ticker}` | Saves a snapshot or returns the existing one |
-| DELETE | `/api/favorites/{ticker}` | Removes a favorite and returns 204 |
-
-Ticker is the table partition key. The `industry-index` global secondary index uses industry as the partition key and ticker as the sort key. Industry strings are the provider's labels, with `Unknown` used when a label is unavailable. The unfiltered list uses a paginated scan and the filtered list uses a paginated key query. GSI reads are eventually consistent. The frontend reloads after changes. DynamoDB errors during requests produce a 503.
-
-## Development and verification
-
-Use Python 3.12 and Node 22 or later. The examples use a POSIX shell.
-
-```sh
-docker compose up -d dynamodb
-cd backend
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-python -m pytest -q
-STOCKLENS_TEST_DYNAMODB_URL=http://localhost:8001 python -m pytest -q tests/test_api.py
-uvicorn app.main:app --reload
+```text
+StockLens/
+├── backend/
+│   ├── app/
+│   │   ├── main.py
+│   │   ├── provider.py
+│   │   ├── metrics.py
+│   │   ├── auth.py
+│   │   └── storage.py
+│   ├── tests/
+│   ├── requirements.txt
+│   └── Dockerfile
+├── frontend/
+│   ├── src/
+│   │   ├── main.jsx
+│   │   ├── api.js
+│   │   └── style.css
+│   ├── test/
+│   ├── package.json
+│   └── Dockerfile
+├── docs/
+├── compose.yaml
+├── README.md
+└── AI_CONTRIBUTIONS.md
 ```
 
-Run the frontend from a second terminal.
+## Backend Components
 
-```sh
+| File | Responsibility |
+|---|---|
+| main.py | Handles API endpoints and requests |
+| provider.py | Retrieves Yahoo Finance stock information |
+| metrics.py | Calculates financial metrics |
+| auth.py | Handles password hashing and session tokens |
+| storage.py | Manages DynamoDB records |
+
+## Frontend Components
+
+| File | Responsibility |
+|---|---|
+| main.jsx | Controls the user interface and interactions |
+| api.js | Communicates with the backend API |
+| style.css | Controls the website appearance |
+
+## Application Architecture
+
+```text
+React Frontend
+      |
+      v
+FastAPI Backend
+      |
+      +---- Yahoo Finance (yfinance)
+      |
+      +---- Financial Calculations
+      |
+      +---- Authentication
+      |
+      +---- DynamoDB Database
+```
+
+The frontend sends requests to the backend using REST API endpoints. The backend retrieves financial information, performs calculations, authenticates users, and returns results in JSON format.
+
+## Installation and Setup
+
+### Requirements
+
+- Docker
+- Docker Compose
+- Git
+- Internet connection
+
+### Clone the Repository
+
+```bash
+git clone https://github.com/porterarmon8/StockLens.git
+cd StockLens
+```
+
+To use the personal-accounts branch:
+
+```bash
+git checkout personal-accounts
+```
+
+### Start the Application
+
+```bash
+docker compose up --build -d
+```
+
+Verify that all services are running:
+
+```bash
+docker compose ps
+```
+
+### Access the Application
+
+| Service | Address |
+|---|---|
+| Frontend | http://localhost:8080 |
+| Backend | http://localhost:8000 |
+| API Documentation | http://localhost:8000/docs |
+| DynamoDB Local | http://localhost:8001 |
+
+When using GitHub Codespaces, open the Ports tab and forward port 8080 to access the website.
+
+### Stop the Application
+
+```bash
+docker compose down
+```
+
+Database information is preserved using a persistent Docker volume.
+
+Do not use `docker compose down -v` unless you intend to delete the stored database information.
+
+## Financial Calculations
+
+### Annual Net Income Growth
+
+Growth measures the percentage change between the two most recent completed annual net income figures.
+
+```text
+Growth (%) = ((Current Income - Previous Income)
+              / Previous Income) × 100
+```
+
+### Price-to-Earnings Ratio (P/E)
+
+P/E compares a company's stock price to its earnings per share.
+
+```text
+P/E = Stock Price / Earnings Per Share
+```
+
+StockLens retrieves the trailing P/E ratio from Yahoo Finance.
+
+### Historical PEG Ratio
+
+PEG compares a company's P/E ratio to its growth rate.
+
+```text
+PEG = Trailing P/E / Annual Growth (%)
+```
+
+For example, a company with a P/E of 20 and annual growth of 25% has a historical PEG of 0.80.
+
+Missing or unsuitable financial values are handled without displaying invalid calculations.
+
+## Database
+
+StockLens uses DynamoDB Local to store:
+
+- User accounts.
+- Hashed passwords.
+- Login sessions.
+- Personal favorite stocks.
+- Personal search history.
+
+The default database table is `stocklens-favorites-personal`.
+
+### Primary Key
+
+The database uses a composite primary key consisting of a partition key (pk) and a sort key (sk).
+
+Example records:
+
+| Partition Key | Sort Key |
+|---|---|
+| USER#student1 | PROFILE |
+| USER#student1 | FAVORITE#AAPL |
+| USER#student1 | FAVORITE#MSFT |
+| USER#student2 | PROFILE |
+| USER#student2 | FAVORITE#AAPL |
+
+This structure allows multiple users to save the same stock without overwriting each other's records.
+
+### Global Secondary Index
+
+The application uses a Global Secondary Index named `user-industry-index`.
+
+The index uses the following attributes:
+
+- Partition key: user_industry
+- Sort key: ticker
+
+This allows users to filter their personal favorite stocks by industry without scanning the entire database.
+
+### Data Persistence
+
+DynamoDB uses the `stocklens-data` Docker volume to preserve information when the application restarts.
+
+## Authentication and Security
+
+StockLens implements:
+
+- Salted PBKDF2-SHA256 password hashing.
+- 600,000 password hashing iterations.
+- Random session tokens.
+- Hashed session token storage.
+- 12-hour session expiration.
+- Authentication requirements for personal database operations.
+- Username and ticker validation.
+
+Guests can search stocks without creating an account. Saving stocks and accessing personal search history require authentication.
+
+## REST API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | /api/health | Check database connectivity |
+| POST | /api/register | Create an account |
+| POST | /api/login | Authenticate a user |
+| POST | /api/logout | End a login session |
+| GET | /api/me | Retrieve current user |
+| GET | /api/stocks/{ticker} | Retrieve stock information |
+| GET | /api/favorites | Retrieve personal favorites |
+| PUT | /api/favorites/{ticker} | Save or refresh a stock |
+| DELETE | /api/favorites/{ticker} | Remove a saved stock |
+| GET | /api/history | Retrieve personal search history |
+
+Interactive API documentation is available at `/docs` on the backend server.
+
+## Manual Testing
+
+| Test | Expected Result |
+|---|---|
+| Continue as guest | Stock searches are available |
+| Search AAPL | Financial information appears |
+| Search an invalid ticker | Error message appears |
+| Register an account | Account is created |
+| Login with incorrect password | Login is rejected |
+| Login with correct password | Personal dashboard appears |
+| Save a stock | Stock appears in watchlist |
+| Filter by industry | Matching stocks appear |
+| Refresh a saved stock | Latest available information is retrieved |
+| Remove a stock | Stock disappears from watchlist |
+| View search history | Recent personal searches appear |
+| Switch user accounts | Separate personal records appear |
+| Restart application | Saved database records remain |
+| Access favorites without login | API returns 401 Unauthorized |
+
+### Manual Backend Testing
+
+Check database connectivity:
+
+```bash
+curl http://localhost:8000/api/health
+```
+
+Retrieve stock information:
+
+```bash
+curl -s http://localhost:8000/api/stocks/AAPL | python3 -m json.tool
+```
+
+Test unauthorized access:
+
+```bash
+curl -i http://localhost:8000/api/favorites
+```
+
+Test invalid ticker handling:
+
+```bash
+curl -i 'http://localhost:8000/api/stocks/BAD!'
+```
+
+## Automated Testing
+
+### Backend
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python -m pytest -q --disable-warnings
+```
+
+### Frontend
+
+```bash
 cd frontend
-npm ci
+npm install
 npm test
 npm run build
-npm run dev
 ```
 
-Vite prints the browser address. Backend unit tests cover the calculations and the Yahoo adapter. API integration tests use a fixture provider and Moto by default. The optional endpoint command repeats the integration tests against DynamoDB Local using disposable test tables. Frontend tests cover metric labels and API response handling.
+### Test Results
 
-| Path | Responsibility |
-| --- | --- |
-| `backend/app/metrics.py` | Data models and calculation |
-| `backend/app/provider.py` | Ticker normalization and Yahoo data adapter |
-| `backend/app/storage.py` | Table creation, snapshot persistence, and industry queries |
-| `backend/app/main.py` | FastAPI routes and error responses |
-| `frontend/src/main.jsx` | Lookup and watchlist UI |
-| `frontend/src/StockDisplay.jsx` | Metric display and invalid-ticker dialog |
-| `frontend/src/api.js` | API requests and metric labels |
+| Component | Passing Tests |
+|---|---:|
+| Backend | 27 |
+| Frontend | 7 |
+| Total | 34 |
 
-## Troubleshooting
+Backend tests cover financial calculations, authentication, database operations, stock retrieval behavior, and error handling.
 
-- **Port already in use**. Set an unused host port in `.env` and rerun Compose.
-- **Docker is paused**. Resume Docker Desktop and retry the startup command.
-- **Dashboard waits for the API**. Check `docker compose ps` and `docker compose logs backend dynamodb`. The API waits for DynamoDB before the frontend starts.
-- **Yahoo is unavailable**. Try again after a short pause. Existing saves can still load and be removed while Yahoo is unavailable.
-- **A previous table is missing its industry index**. Set `DYNAMODB_TABLE` to a new name to initialize a separate empty table. The old table remains in the volume.
+Frontend tests cover API communication, authentication requests, and financial data handling.
 
-## Project materials
+## Limitations
 
-- [Project outline and ticket assignments](docs/project_outline.md)
-- Paper prototype, [page 1](docs/stocklens_prototype/paper_prototype_1.jpeg) and [page 2](docs/stocklens_prototype/paper_prototype_2.jpeg)
-- [Team project brief](docs/brief_template.md)
-- [Verification results](docs/verification.md)
-- [AI contributions](AI_CONTRIBUTIONS.md)
+- Stock information depends on Yahoo Finance availability.
+- Market quotes may be delayed.
+- Historical PEG may differ from ratios that use projected earnings growth.
+- Some stocks may have missing financial information.
+- DynamoDB Local is intended for local development and demonstration.
+- StockLens provides financial information for educational purposes and does not provide investment recommendations.
+
+## Team Responsibilities
+
+### Backend Development
+
+- REST API development.
+- Financial data retrieval.
+- Financial calculations.
+- Authentication and session management.
+- DynamoDB database integration.
+- Personal favorites and search history.
+- Backend testing.
+
+### Frontend Development
+
+- React user interface.
+- Website styling and layout.
+- Login and registration interfaces.
+- Stock search interface.
+- Watchlist and industry filtering interfaces.
+- API integration.
+- Frontend testing.
+
+## Conclusion
+
+StockLens demonstrates how a full-stack application can combine financial data retrieval, financial calculations, user authentication, and persistent database storage into a single stock analysis platform.
+
+The application provides both guest access and personalized accounts while maintaining a simple and accessible user interface.
