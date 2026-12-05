@@ -2,7 +2,7 @@
 
 **Goal** · Look up a US stock, compare trailing P/E with annual net income growth, and save stocks to an industry-filtered watchlist.
 
-**Presentation deadline** · Friday, December 4, 2026 at 4:00 p.m. Eastern.
+**Presentation deadline** · Friday, December 4, 2026.
 
 **Team** · Armon Porter owns the React frontend. Donovan Reed owns the FastAPI backend, stock-data integration, and database. The feature tickets show who is responsible for each part of the app. The final submission tickets are the team’s handoff plan.
 
@@ -11,9 +11,9 @@
 | SL-01a | Set up the React dashboard | Armon Porter | The Vite app serves the search and watchlist on one page. |
 | SL-01b | Set up FastAPI and Compose | Donovan Reed | Compose starts the API, frontend, and database. The frontend can reach the API through its proxy. |
 | SL-02a | Normalize ticker input | Donovan Reed | Lowercase, whitespace, and dot-style share-class tickers normalize consistently. Malformed symbols are rejected. |
-| SL-02b | Fetch Yahoo Finance data | Donovan Reed | The adapter reads US equity metadata, trailing P/E, industry, and annual net income. Provider failures remain distinct from unknown symbols. |
+| SL-02b | Fetch Yahoo Finance data | Armon Porter | The adapter reads US equity metadata, trailing P/E, industry, and annual net income. Provider failures remain distinct from unknown symbols. |
 | SL-02c | Select fiscal years | Donovan Reed | The calculation uses the latest two completed fiscal periods and reports missing inputs without falling back to an older period. |
-| SL-03a | Calculate annual growth | Donovan Reed | Growth uses the two annual net income values. A nonpositive prior-year base has its own status. |
+| SL-03a | Calculate annual growth | Armon Porter | Growth uses the two annual net income values. A nonpositive prior-year base has its own status. |
 | SL-03b | Calculate historical PEG | Donovan Reed | P/E divided by growth in percentage points yields 0.80 for a P/E of 20 and growth of 25%. The API returns a status for missing or nonpositive inputs. |
 | SL-04a | Build the lookup results view | Armon Porter | A successful lookup shows the company, industry, three metrics, fiscal dates, and lookup time. Labels explain missing or nonpositive values. |
 | SL-04b | Display lookup errors | Armon Porter | An invalid ticker opens a dismissible modal. An upstream failure appears inline. |
@@ -25,9 +25,9 @@
 | SL-07a | Test frontend behavior | Armon Porter | Tests cover metric labels and frontend API error handling. |
 | SL-07d | Test financial calculations | Donovan Reed | Tests cover fiscal-year selection and missing, skipped, or nonpositive inputs. |
 | SL-07b | Test API and database integration | Donovan Reed | Tests cover lookup errors, save, filter, reload, and removal with a mocked market provider and a DynamoDB Local run. |
-| SL-07c | Verify build and live demo flow | Donovan Reed | Verify the production build, Compose startup, live lookup, and watchlist persistence. Record results and limits. |
+| SL-07c | Verify build and live demo flow | Armon Porter | Verify the production build, Compose startup, live lookup, and watchlist persistence. Record results and limits. |
 | SL-08a | Prepare the paper prototype and metric walkthrough | Armon Porter | Printable screens show lookup, save, filter, removal, and error states. The walkthrough explains the PEG example. |
-| SL-08b | Prepare the README and contribution materials | Donovan Reed | Include setup instructions, AI attribution, and the shared team project brief. |
+| SL-08b | Prepare the README and contribution materials | Armon Porter | Include setup instructions, AI attribution, and the shared team project brief. |
 | SL-08c | Rehearse the screenshare and handoff | Donovan Reed | The demo covers lookup, save, refresh, filter, remove, and the invalid-ticker dialog. Keep a saved snapshot available if Yahoo Finance is unavailable. |
 
 ## Final submission tickets
