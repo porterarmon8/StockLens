@@ -1,6 +1,6 @@
 # Verification record
 
-The table records the original November 30, 2026 verification on macOS. A December 4 rerun of the local test suites passed 19 backend tests and 4 frontend tests. The backend rerun reported 28 dependency deprecation warnings. The Docker, browser, and live Yahoo checks below are from the original run.
+The table records the verification test on macOS. A rerun of the local test suites passed 19 backend tests and 4 frontend tests. The backend rerun reported 28 dependency deprecation warnings. The Docker, browser, and live Yahoo checks below are from the original run.
 
 | Check | Result |
 | --- | --- |
